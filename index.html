@@ -1,0 +1,633 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>卒業研究 実験システム</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: sans-serif;
+    background: #f3f3f3;
+    color: #222;
+}
+
+.screen {
+    display: none;
+    width: 100%;
+    min-height: 100vh;
+}
+
+.screen.active {
+    display: flex;
+}
+
+/* 説明画面 */
+#intro, #finish {
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 30px;
+    text-align: center;
+}
+
+.panel {
+    background: white;
+    padding: 40px;
+    border-radius: 12px;
+    max-width: 750px;
+    width: 100%;
+    line-height: 1.9;
+}
+
+input {
+    padding: 12px;
+    font-size: 18px;
+    margin: 15px;
+    width: 220px;
+}
+
+button {
+    padding: 14px 30px;
+    font-size: 17px;
+    cursor: pointer;
+    border: none;
+    border-radius: 7px;
+    background: #356fc0;
+    color: white;
+    margin: 8px;
+}
+
+button:hover {
+    opacity: 0.8;
+}
+
+button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* 刺激提示画面 */
+#experiment {
+    position: relative;
+    background: black;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+#backgroundImage {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+#flash {
+    display: none;
+    position: absolute;
+    width: 45px;
+    height: 45px;
+    border-radius: 50%;
+    background: #ffff00;
+    box-shadow: 0 0 35px 15px rgba(255,255,0,0.7);
+    z-index: 2;
+    transform: translate(-50%, -50%);
+}
+
+#trialInfo {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    color: white;
+    background: rgba(0,0,0,0.5);
+    padding: 8px 15px;
+    z-index: 3;
+}
+
+/* 回答画面 */
+#response {
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 20px;
+}
+
+.answerButtons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 30px;
+}
+
+.answerButtons button {
+    min-width: 170px;
+    min-height: 75px;
+    font-size: 19px;
+}
+
+#progress {
+    margin-top: 20px;
+    color: #666;
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- 実験説明 -->
+<div id="intro" class="screen active">
+
+<div class="panel">
+
+<h1>実験へのご協力のお願い</h1>
+
+<p>
+これから、画面に表示される映像と音についての実験を行います。
+</p>
+
+<p>
+画面内で一瞬光が表示されると同時に、音が再生されます。
+光と音が同時に感じられるかどうかを判断してください。
+</p>
+
+<p>
+それぞれの提示が終わった後に、音が聞こえたタイミングについて
+3つの選択肢から回答してください。
+</p>
+
+<p>
+<strong>回答に正解・不正解はありません。</strong>
+自分が感じたとおりに回答してください。
+</p>
+
+<hr>
+
+<h3>学籍番号を入力してください</h3>
+
+<input type="text" id="participantID"
+placeholder="例：001">
+
+<br>
+
+<button onclick="startExperiment()">
+実験を開始する
+</button>
+
+</div>
+</div>
+
+
+<!-- 刺激提示 -->
+<div id="experiment" class="screen">
+
+<div id="trialInfo"></div>
+
+<img id="backgroundImage" src="" alt="実験背景">
+
+<div id="flash"></div>
+
+</div>
+
+
+<!-- 回答 -->
+<div id="response" class="screen">
+
+<h2>音はどのタイミングで聞こえましたか？</h2>
+
+<p>光と音のタイミングについて、最も近いものを選択してください。</p>
+
+<div class="answerButtons">
+
+<button onclick="submitAnswer('音が先')">
+音が先に聞こえた
+</button>
+
+<button onclick="submitAnswer('同時')">
+同時に感じた
+</button>
+
+<button onclick="submitAnswer('音が後')">
+音が後に聞こえた
+</button>
+
+</div>
+
+<div id="progress"></div>
+
+</div>
+
+
+<!-- 終了 -->
+<div id="finish" class="screen">
+
+<div class="panel">
+
+<h1>実験終了</h1>
+
+<p>ご協力ありがとうございました。</p>
+
+<p>以下のボタンから実験データを保存できます。</p>
+
+<button onclick="downloadCSV()">
+実験データをCSVで保存
+</button>
+
+</div>
+</div>
+
+
+<script>
+
+// ==================================
+// 実験条件の設定
+// ==================================
+
+// 距離条件（画像ファイル名は実際のものに変更）
+const distances = [
+    { distance: "距離1", file: "a70 15 10.png", flashSize: 20 , flashX : 50 , flashY: 46},
+    { distance: "距離2", file: "a70 15 20.png", flashSize: 12 , flashX : 50 , flashY: 45},
+    { distance: "距離3", file: "a70 15 30.png", flashSize: 8 , flashX : 50 , flashY: 44.5},
+    { distance: "距離4", file: "a70 15 40.png", flashSize: 6 , flashX : 50 , flashY: 45.6},
+    { distance: "距離5", file: "a70 15 50.png", flashSize: 5 , flashX : 50 , flashY: 45.7}
+];
+
+// 光と音の時間差（ms）
+const timeDifferences = [
+    0,
+    50,
+    100,
+    150
+];
+
+// 提示タイミングの設定（ms）
+const BASE_TIME = 3000;
+const FLASH_DURATION = 30;
+const RESPONSE_WAIT = 1000;
+
+// 各条件の繰り返し回数
+const REPEAT_COUNT = 10;
+
+// ランダム提示
+const RANDOM_ORDER = true;
+
+
+// ==================================
+// 実験データ
+// ==================================
+
+let trials = [];
+let currentTrial = 0;
+let results = [];
+let participant = "";
+let audioContext;
+
+
+// ==================================
+// 画面切り替え
+// ==================================
+
+function showScreen(id) {
+
+    document.querySelectorAll(".screen").forEach(screen => {
+        screen.classList.remove("active");
+    });
+
+    document.getElementById(id).classList.add("active");
+}
+
+
+// ==================================
+// 試行リストの作成
+// ==================================
+
+function createTrials() {
+
+    let list = [];
+
+    // 5距離 × 4時間差 × 10回
+    distances.forEach(distance => {
+
+        timeDifferences.forEach(delay => {
+
+            for (let i = 0; i < REPEAT_COUNT; i++) {
+
+                list.push({
+
+                    distance: distance.distance,
+
+                    file: distance.file,
+
+                    flashSize: distance.flashSize,
+
+                    flashX: distance.flashX,
+
+                    flashY: distance.flashY,
+
+                    delay: delay,
+
+                    repetition: i + 1
+                });
+
+            }
+
+        });
+
+    });
+
+    // Fisher-Yates法でランダム化
+    if (RANDOM_ORDER) {
+
+        for (let i = list.length - 1; i > 0; i--) {
+
+            const j = Math.floor(
+                Math.random() * (i + 1)
+            );
+
+            [list[i], list[j]] =
+            [list[j], list[i]];
+
+        }
+
+    }
+
+    return list;
+}
+
+
+// ==================================
+// 実験開始
+// ==================================
+
+async function startExperiment() {
+
+    participant =
+        document.getElementById("participantID").value.trim();
+
+    if (!participant) {
+        alert("学籍番号を入力してください。");
+        return;
+    }
+
+    // 音声機能を初期化
+    audioContext = new (
+        window.AudioContext ||
+        window.webkitAudioContext
+    )();
+
+    await audioContext.resume();
+
+    // 全画面表示
+    try {
+        await document.documentElement.requestFullscreen();
+    } catch (e) {
+        console.log("全画面表示を利用できません。");
+    }
+
+    trials = createTrials();
+
+    currentTrial = 0;
+    results = [];
+
+    showScreen("experiment");
+
+    runTrial();
+}
+
+
+// ==================================
+// 音を生成する
+// ==================================
+
+function playSound(when) {
+
+    const oscillator =
+        audioContext.createOscillator();
+
+    const gain =
+        audioContext.createGain();
+
+    oscillator.type = "sine";
+
+    // 音の高さ
+    oscillator.frequency.value = 800;
+
+    // 音量
+    gain.gain.setValueAtTime(0.3, when);
+
+    // 短い音にする
+    gain.gain.setValueAtTime(0.3, when);
+    gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        when + 0.12
+    );
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.start(when);
+    oscillator.stop(when + 0.13);
+}
+
+
+// ==================================
+// 1試行の実行
+// ==================================
+
+function runTrial() {
+
+    const trial = trials[currentTrial];
+
+    showScreen("experiment");
+
+    document.getElementById("trialInfo").textContent =
+        `試行 ${currentTrial + 1} / ${trials.length}`;
+
+    const background =
+        document.getElementById("backgroundImage");
+
+    const flash =
+        document.getElementById("flash");
+
+        flash.style.width = trial.flashSize + "px";
+        flash.style.height = trial.flashSize + "px";
+        flash.style.left = trial.flashX + "%";
+        flash.style.top = trial.flashY + "%";
+
+    flash.style.display = "none";
+
+    // 多重実行を防ぐ
+    let presentationStarted = false;
+
+    function startPresentation() {
+
+        if (presentationStarted) return;
+        presentationStarted = true;
+
+        background.onload = null;
+        background.onerror = null;
+
+        // 光の提示
+        setTimeout(() => {
+
+            flash.style.display = "block";
+
+            setTimeout(() => {
+                flash.style.display = "none";
+            }, FLASH_DURATION);
+
+        }, BASE_TIME);
+
+        // 音の提示
+        const soundDelay = BASE_TIME + trial.delay;
+
+        const soundTime =
+            audioContext.currentTime + soundDelay / 1000;
+
+        playSound(soundTime);
+
+        // 提示終了後に回答画面へ
+        const totalTime = Math.max(
+            BASE_TIME + FLASH_DURATION,
+            soundDelay + 150
+        ) + RESPONSE_WAIT;
+
+        setTimeout(() => {
+
+            showScreen("response");
+
+            document.getElementById("progress").textContent =
+                `現在 ${currentTrial + 1} / ${trials.length} 試行`;
+
+        }, totalTime);
+    }
+
+    // 画像読み込み完了時の処理を先に設定
+    background.onload = startPresentation;
+
+    background.onerror = () => {
+        alert(
+            "画像を読み込めません。\n" +
+            trial.file + " が同じフォルダにあるか確認してください。"
+        );
+    };
+
+    // その後に画像を読み込む
+    background.src = trial.file;
+
+    // すでに読み込み済みの場合にも対応
+    if (background.complete && background.naturalWidth > 0) {
+        startPresentation();
+    }
+}
+
+
+// ==================================
+// 回答の記録
+// ==================================
+
+function submitAnswer(answer) {
+
+    const trial = trials[currentTrial];
+
+    results.push({
+
+        participant: participant,
+
+        trial: currentTrial + 1,
+
+        distance: trial.distance,
+
+        timeDifference: trial.delay,
+
+        answer: answer,
+
+        date: new Date().toLocaleString(),
+
+        repetition: trial.repetition
+
+    });
+
+    currentTrial++;
+
+    if (currentTrial < trials.length) {
+
+        runTrial();
+
+    } else {
+
+        showScreen("finish");
+
+    }
+
+}
+
+
+// ==================================
+// CSV保存
+// ==================================
+
+function downloadCSV() {
+
+    const header = [
+        "参加者ID",
+        "試行番号",
+        "距離条件",
+        "音の時間差(ms)",
+        "回答",
+        "回答日時"
+    ];
+
+    const rows = results.map(r => [
+
+        r.participant,
+        r.trial,
+        r.distance,
+        r.timeDifference,
+        r.answer,
+        r.date
+
+    ]);
+
+    const csv = [header, ...rows]
+        .map(row => row.map(value =>
+            `"${String(value).replace(/"/g, '""')}"`
+        ).join(","))
+        .join("\n");
+
+    // Excelで日本語を読みやすくするBOM
+    const bom = "\uFEFF";
+
+    const blob = new Blob(
+        [bom + csv],
+        { type: "text/csv;charset=utf-8;" }
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+
+    link.href = url;
+
+    link.download =
+        "experiment_" + participant + ".csv";
+
+    link.click();
+
+    URL.revokeObjectURL(url);
+
+}
+
+</script>
+
+</body>
+</html>
+
