@@ -207,16 +207,16 @@ placeholder="例：001">
 
 <div class="answerButtons">
 
-<button onclick="submitAnswer('音が先')">
-音が先に聞こえた
+<button onclick="submitAnswer('光が先')">
+光が先に聞こえた
 </button>
 
 <button onclick="submitAnswer('同時')">
 同時に感じた
 </button>
 
-<button onclick="submitAnswer('音が後')">
-音が後に聞こえた
+<button onclick="submitAnswer('音が先')">
+音が先に聞こえた
 </button>
 
 </div>
@@ -263,14 +263,14 @@ const distances = [
 // 光と音の時間差（ms）
 const timeDifferences = [
     0,
-    50,
     100,
-    150
+    300,
+    500
 ];
 
 // 提示タイミングの設定（ms）
 const BASE_TIME = 3000;
-const FLASH_DURATION = 30;
+const FLASH_DURATION = 20;
 const RESPONSE_WAIT = 1000;
 
 // 各条件の繰り返し回数
