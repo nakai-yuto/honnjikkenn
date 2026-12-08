@@ -29,7 +29,7 @@ body {
 }
 
 /* 説明画面 */
-#intro, #finish {
+#intro, #finish ,#breakScreen ,#practiceFinish{
     flex-direction: column;
     justify-content: center;
     align-items: center;
@@ -165,6 +165,13 @@ button:disabled {
 </p>
 
 <p>
+実験は全部で10セットあります。
+1セットは20回の提示で構成されています。
+1セットが終了するごとに休憩画面が表示されますので、
+準備ができたらボタンを押して次のセットに進んでください。
+</p>
+
+<p>
 <strong>回答に正解・不正解はありません。</strong>
 自分が感じたとおりに回答してください。
 </p>
@@ -201,8 +208,6 @@ placeholder="例：001">
 <!-- 回答 -->
 <div id="response" class="screen">
 
-<h2>音はどのタイミングで聞こえましたか？</h2>
-
 <p>光と音のタイミングについて、最も近いものを選択してください。</p>
 
 <div class="answerButtons">
@@ -225,6 +230,52 @@ placeholder="例：001">
 
 </div>
 
+<!-- セット間の休憩画面 -->
+<div id="breakScreen" class="screen">
+
+    <div class="panel">
+
+        <h1 id="breakTitle">1セット目終了</h1>
+
+        <p>
+            ここまでの実験は終了です。<br>
+            少し休憩してから、次のセットに進んでください。
+        </p>
+
+        <p id="breakProgress"></p>
+
+        <button onclick="nextSet()">
+            次のセットへ進む
+        </button>
+
+    </div>
+
+</div>
+
+<!-- 練習終了画面 -->
+<div id="practiceFinish" class="screen">
+
+    <div class="panel">
+
+        <h1>練習終了</h1>
+
+        <p>
+            練習は以上です。<br>
+            これから本実験を開始します。
+        </p>
+
+        <p>
+            本実験では、全部で10セット、各セット20回の提示を行います。
+            セット終了ごとに休憩することができます。
+        </p>
+
+        <button onclick="startMainExperiment()">
+            本実験を開始する
+        </button>
+
+    </div>
+
+</div>
 
 <!-- 終了 -->
 <div id="finish" class="screen">
@@ -247,16 +298,17 @@ placeholder="例：001">
 
 <script>
 
+
 // ==================================
 // 実験条件の設定
 // ==================================
 
-// 距離条件（画像ファイル名は実際のものに変更）
+// 距離条件
 const distances = [
-    { distance: "距離2", file: "a70 15 20.png", flashSize: 12 , flashX : 50 , flashY: 45},
-    { distance: "距離3", file: "a70 15 30.png", flashSize: 8 , flashX : 50 , flashY: 44.5},
-    { distance: "距離4", file: "a70 15 40.png", flashSize: 6 , flashX : 50 , flashY: 45.6},
-    { distance: "距離5", file: "a70 15 50.png", flashSize: 5 , flashX : 50 , flashY: 45.7}
+    { distance: "距離2", file: "a70 15 20.png", flashSize: 12, flashX: 50, flashY: 45 },
+    { distance: "距離3", file: "a70 15 30.png", flashSize: 8, flashX: 50, flashY: 44.5 },
+    { distance: "距離4", file: "a70 15 40.png", flashSize: 6, flashX: 50, flashY: 45.6 },
+    { distance: "距離5", file: "a70 15 50.png", flashSize: 5, flashX: 50, flashY: 45.7 }
 ];
 
 // 光と音の時間差（ms）
@@ -270,14 +322,14 @@ const timeDifferences = [
 
 // 提示タイミングの設定（ms）
 const BASE_TIME = 3000;
-const FLASH_DURATION = 20;
+const FLASH_DURATION = 30;
 const RESPONSE_WAIT = 1000;
 
-// 各条件の繰り返し回数
-const REPEAT_COUNT = 10;
+// セット数
+const SET_COUNT = 10;
 
-// ランダム提示
-const RANDOM_ORDER = true;
+// 1セットあたりの試行数
+const TRIALS_PER_SET = 20;
 
 
 // ==================================
@@ -285,11 +337,16 @@ const RANDOM_ORDER = true;
 // ==================================
 
 let trials = [];
+let currentSet = 0;
 let currentTrial = 0;
 let results = [];
 let participant = "";
 let audioContext;
 
+// 練習モード用
+let practiceTrials = [];
+let currentPracticeTrial = 0;
+let isPractice = false;
 
 // ==================================
 // 画面切り替え
@@ -306,60 +363,149 @@ function showScreen(id) {
 
 
 // ==================================
-// 試行リストの作成
+// 配列をランダムに並び替える
+// Fisher-Yates法
+// ==================================
+
+function shuffleArray(array) {
+
+    for (let i = array.length - 1; i > 0; i--) {
+
+        const j = Math.floor(
+            Math.random() * (i + 1)
+        );
+
+        [array[i], array[j]] =
+        [array[j], array[i]];
+
+    }
+
+    return array;
+}
+
+
+// ==================================
+// 10セット分の試行リストを作成
 // ==================================
 
 function createTrials() {
 
-    let list = [];
+    let sets = [];
 
-    // 5距離 × 4時間差 × 10回
+    // まず20パターンを作成
+    let conditions = [];
+
     distances.forEach(distance => {
 
         timeDifferences.forEach(delay => {
 
-            for (let i = 0; i < REPEAT_COUNT; i++) {
+            conditions.push({
 
-                list.push({
+                distance: distance.distance,
 
-                    distance: distance.distance,
+                file: distance.file,
 
-                    file: distance.file,
+                flashSize: distance.flashSize,
 
-                    flashSize: distance.flashSize,
+                flashX: distance.flashX,
 
-                    flashX: distance.flashX,
+                flashY: distance.flashY,
 
-                    flashY: distance.flashY,
+                delay: delay
 
-                    delay: delay,
-
-                    repetition: i + 1
-                });
-
-            }
+            });
 
         });
 
     });
 
-    // Fisher-Yates法でランダム化
-    if (RANDOM_ORDER) {
+    // 20パターンを10セット作成
+    for (let set = 0; set < SET_COUNT; set++) {
 
-        for (let i = list.length - 1; i > 0; i--) {
+        // 元の条件をコピーして、セットごとにランダム化
+        let setTrials = conditions.map(condition => ({
+            ...condition
+        }));
 
-            const j = Math.floor(
-                Math.random() * (i + 1)
-            );
+        shuffleArray(setTrials);
 
-            [list[i], list[j]] =
-            [list[j], list[i]];
+        // セット番号とセット内の試行番号を記録
+        setTrials = setTrials.map((trial, index) => ({
 
-        }
+            ...trial,
+
+            setNumber: set + 1,
+
+            repetition: set + 1,
+
+            trialInSet: index + 1
+
+        }));
+
+        sets.push(setTrials);
 
     }
 
+    return sets;
+}
+
+
+// ==================================
+// 練習用の試行リストを作成
+// ==================================
+
+function createPracticeTrials() {
+
+    const practiceDistances = [
+
+        {
+            distance: "距離2",
+            file: "a70 15 20.png",
+            flashSize: 12,
+            flashX: 50,
+            flashY: 45
+        },
+
+        {
+            distance: "距離5",
+            file: "a70 15 50.png",
+            flashSize: 5,
+            flashX: 50,
+            flashY: 45.7
+        }
+
+    ];
+
+    let list = [];
+
+    practiceDistances.forEach(distance => {
+
+        for (let i = 0; i < 2; i++) {
+
+            list.push({
+
+                distance: distance.distance,
+                file: distance.file,
+                flashSize: distance.flashSize,
+                flashX: distance.flashX,
+                flashY: distance.flashY,
+
+                // 練習では光と音を同時に提示
+                delay: 0,
+
+                repetition: i + 1
+
+            });
+
+        }
+
+    });
+
+    // 提示順をランダムにする
+    shuffleArray(list);
+
     return list;
+
 }
 
 
@@ -392,14 +538,50 @@ async function startExperiment() {
         console.log("全画面表示を利用できません。");
     }
 
-    trials = createTrials();
+    // 練習モードへ進む
+    startPractice();
 
-    currentTrial = 0;
-    results = [];
+}
+
+
+// ==================================
+// 練習モード開始
+// ==================================
+
+function startPractice() {
+
+    practiceTrials = createPracticeTrials();
+
+    currentPracticeTrial = 0;
+
+    isPractice = true;
 
     showScreen("experiment");
 
     runTrial();
+
+}
+
+
+// ==================================
+// 本実験開始
+// ==================================
+
+function startMainExperiment() {
+
+    trials = createTrials();
+
+    currentSet = 0;
+    currentTrial = 0;
+
+    results = [];
+
+    isPractice = false;
+
+    showScreen("experiment");
+
+    runTrial();
+
 }
 
 
@@ -417,14 +599,12 @@ function playSound(when) {
 
     oscillator.type = "sine";
 
-    // 音の高さ
     oscillator.frequency.value = 800;
 
-    // 音量
     gain.gain.setValueAtTime(0.3, when);
 
-    // 短い音にする
     gain.gain.setValueAtTime(0.3, when);
+
     gain.gain.exponentialRampToValueAtTime(
         0.001,
         when + 0.12
@@ -444,12 +624,35 @@ function playSound(when) {
 
 function runTrial() {
 
-    const trial = trials[currentTrial];
+    let trial;
+
+    // 練習モードの場合
+    if (isPractice) {
+
+        trial = practiceTrials[currentPracticeTrial];
+
+    } else {
+
+        // 本実験の場合
+        trial = trials[currentSet][currentTrial];
+
+    }
 
     showScreen("experiment");
 
-    document.getElementById("trialInfo").textContent =
-        `試行 ${currentTrial + 1} / ${trials.length}`;
+    // 試行番号の表示
+    if (isPractice) {
+
+        document.getElementById("trialInfo").textContent =
+            `練習 ${currentPracticeTrial + 1} / ${practiceTrials.length}`;
+
+    } else {
+
+        document.getElementById("trialInfo").textContent =
+            `セット ${currentSet + 1} / ${SET_COUNT}　` +
+            `試行 ${currentTrial + 1} / ${TRIALS_PER_SET}`;
+
+    }
 
     const background =
         document.getElementById("backgroundImage");
@@ -457,10 +660,11 @@ function runTrial() {
     const flash =
         document.getElementById("flash");
 
-        flash.style.width = trial.flashSize + "px";
-        flash.style.height = trial.flashSize + "px";
-        flash.style.left = trial.flashX + "%";
-        flash.style.top = trial.flashY + "%";
+    // 光の大きさと位置を設定
+    flash.style.width = trial.flashSize + "px";
+    flash.style.height = trial.flashSize + "px";
+    flash.style.left = trial.flashX + "%";
+    flash.style.top = trial.flashY + "%";
 
     flash.style.display = "none";
 
@@ -504,23 +708,33 @@ function runTrial() {
 
             showScreen("response");
 
-            document.getElementById("progress").textContent =
-                `現在 ${currentTrial + 1} / ${trials.length} 試行`;
+            if (isPractice) {
+
+    document.getElementById("progress").textContent =
+        `練習 ${currentPracticeTrial + 1} / ${practiceTrials.length}`;
+
+} else {
+
+    document.getElementById("progress").textContent =
+        `セット ${currentSet + 1} / ${SET_COUNT}　` +
+        `現在 ${currentTrial + 1} / ${TRIALS_PER_SET} 試行`;
+            }
 
         }, totalTime);
     }
 
-    // 画像読み込み完了時の処理を先に設定
+    // 画像読み込み完了時の処理
     background.onload = startPresentation;
 
     background.onerror = () => {
         alert(
             "画像を読み込めません。\n" +
-            trial.file + " が同じフォルダにあるか確認してください。"
+            trial.file +
+            " が同じフォルダにあるか確認してください。"
         );
     };
 
-    // その後に画像を読み込む
+    // 画像を読み込む
     background.src = trial.file;
 
     // すでに読み込み済みの場合にも対応
@@ -536,13 +750,49 @@ function runTrial() {
 
 function submitAnswer(answer) {
 
-    const trial = trials[currentTrial];
+    // ==================================
+    // 練習モードの場合
+    // ==================================
+
+    if (isPractice) {
+
+        // 練習の回答は保存しない
+        currentPracticeTrial++;
+
+        // まだ練習が残っている場合
+        if (currentPracticeTrial < practiceTrials.length) {
+
+            runTrial();
+
+        } else {
+
+            // 練習終了
+            isPractice = false;
+
+            showScreen("practiceFinish");
+
+        }
+
+        return;
+
+    }
+
+
+    // ==================================
+    // 本実験の場合
+    // ==================================
+
+    const trial = trials[currentSet][currentTrial];
 
     results.push({
 
         participant: participant,
 
-        trial: currentTrial + 1,
+        setNumber: currentSet + 1,
+
+        trial: results.length + 1,
+
+        trialInSet: currentTrial + 1,
 
         distance: trial.distance,
 
@@ -550,23 +800,66 @@ function submitAnswer(answer) {
 
         answer: answer,
 
-        date: new Date().toLocaleString(),
-
-        repetition: trial.repetition
+        date: new Date().toLocaleString()
 
     });
 
     currentTrial++;
 
-    if (currentTrial < trials.length) {
+    // まだセット内に試行が残っている場合
+    if (currentTrial < TRIALS_PER_SET) {
 
         runTrial();
 
     } else {
 
-        showScreen("finish");
+        // 1セット終了
+        if (currentSet < SET_COUNT - 1) {
+
+            showBreakScreen();
+
+        } else {
+
+            // 10セットすべて終了
+            showScreen("finish");
+
+        }
 
     }
+
+}
+
+// ==================================
+// セット終了後の休憩画面
+// ==================================
+
+function showBreakScreen() {
+
+    document.getElementById("breakTitle").textContent =
+        `${currentSet + 1}セット目終了`;
+
+    document.getElementById("breakProgress").textContent =
+        `全${SET_COUNT}セット中 ${currentSet + 1}セットが終了しました。`;
+
+    showScreen("breakScreen");
+
+}
+
+
+// ==================================
+// 次のセットへ進む
+// ==================================
+
+function nextSet() {
+
+    // セット番号を進める
+    currentSet++;
+
+    // セット内の試行番号をリセット
+    currentTrial = 0;
+
+    // 次のセットを開始
+    runTrial();
 
 }
 
@@ -579,7 +872,9 @@ function downloadCSV() {
 
     const header = [
         "参加者ID",
-        "試行番号",
+        "セット番号",
+        "全体試行番号",
+        "セット内試行番号",
         "距離条件",
         "音の時間差(ms)",
         "回答",
@@ -589,7 +884,9 @@ function downloadCSV() {
     const rows = results.map(r => [
 
         r.participant,
+        r.setNumber,
         r.trial,
+        r.trialInSet,
         r.distance,
         r.timeDifference,
         r.answer,
@@ -625,6 +922,7 @@ function downloadCSV() {
     URL.revokeObjectURL(url);
 
 }
+
 
 </script>
 
