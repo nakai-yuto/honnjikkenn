@@ -133,6 +133,30 @@ button:disabled {
     font-size: 19px;
 }
 
+
+/* キーボードの案内 */
+.keyboardHint {
+    display: block;
+    margin-top: 5px;
+    font-size: 13px;
+    opacity: 0.85;
+}
+
+/* 見落としたボタン */
+.missedArea {
+    margin-top: 14px;
+}
+
+.missedButton {
+    min-width: auto;
+    min-height: auto;
+    padding: 7px 16px;
+    margin: 0;
+    font-size: 14px;
+    background: #777;
+}
+
+
 #progress {
     margin-top: 20px;
     color: #666;
@@ -226,6 +250,12 @@ placeholder="例：001">
 
 </div>
 
+<div class="missedArea">
+        <button class="missedButton" onclick="submitAnswer('見落とした')">
+            見落とした（H キー）
+        </button>
+    </div>
+
 <div id="progress"></div>
 
 </div>
@@ -307,7 +337,7 @@ placeholder="例：001">
 const distances = [
     { distance: "距離2", file: "a70 15 20.png", flashSize: 12, flashX: 50, flashY: 45 },
     { distance: "距離3", file: "a70 15 30.png", flashSize: 8, flashX: 50, flashY: 44.5 },
-    { distance: "距離4", file: "a70 15 40.png", flashSize: 6, flashX: 50, flashY: 45.6 },
+    { distance: "距離4", file: "a70 15 40.png", flashSize: 6, flashX: 50, flashY: 45.9 },
     { distance: "距離5", file: "a70 15 50.png", flashSize: 5, flashX: 50, flashY: 45.7 }
 ];
 
@@ -342,6 +372,7 @@ let currentTrial = 0;
 let results = [];
 let participant = "";
 let audioContext;
+let answerSubmitted = false;
 
 // 練習モード用
 let practiceTrials = [];
@@ -623,6 +654,8 @@ function playSound(when) {
 // ==================================
 
 function runTrial() {
+// 新しい試行の回答受付を有効にする
+    answerSubmitted = false;
 
     let trial;
 
@@ -750,6 +783,19 @@ function runTrial() {
 
 function submitAnswer(answer) {
 
+// 回答画面以外では回答を受け付けない
+    if (!document.getElementById("response").classList.contains("active")) {
+        return;
+    }
+
+    // 同じ試行での二重回答を防ぐ
+    if (answerSubmitted) {
+        return;
+    }
+
+    answerSubmitted = true;
+
+
     // ==================================
     // 練習モードの場合
     // ==================================
@@ -862,6 +908,40 @@ function nextSet() {
     runTrial();
 
 }
+
+
+// ==================================
+// キーボードによる回答
+// D：光が先 / F：同時 / G：音が先 / H：見落とした
+// ==================================
+
+document.addEventListener("keydown", function(event) {
+
+    // 回答画面が表示されているときだけ反応
+    const responseScreen = document.getElementById("response");
+
+    if (!responseScreen.classList.contains("active")) {
+        return;
+    }
+
+    // 入力されたキーを取得
+    const key = event.key.toLowerCase();
+
+    // キーと回答内容の対応
+    const keyAnswers = {
+        "d": "光が先",
+        "f": "同時",
+        "g": "音が先",
+        "h": "見落とした"
+    };
+
+    // 対応するキーが押された場合に回答
+    if (keyAnswers[key]) {
+        event.preventDefault();
+        submitAnswer(keyAnswers[key]);
+    }
+
+});
 
 
 // ==================================
